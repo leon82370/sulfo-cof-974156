@@ -1,5 +1,5 @@
 const $=s=>document.getElementById(s), e=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;"),btn=(s,a)=>'<button '+a+'>'+e(s)+'</button>',get=async u=>{let r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error(await r.text());return r.json()},cfg=window.config||{};
-let rows,M,F,V,tab=0,page=0,hits=[],locked=false,current,query;
+let rows,M,F,V,tab=0,page=0,hits=[],current,query;
 async function start(){
  if(cfg.load){({rows,M,F,V}=await cfg.load())}
  else{V=(await get('data/version.json?t='+Date.now())).version;let f;[rows,M,f]=await Promise.all(['papers','monomers','favorites'].map(k=>get('data/'+k+'.json?v='+V)));F=Object.fromEntries(f.favorites.map(x=>[x.id,x]))}
@@ -23,7 +23,7 @@ function setup(){
 }
 function tile(k){let m=M[k];return '<div class="tile"><img loading="lazy" data-img="'+k+'" alt="'+e(m.name)+'" src="'+(cfg.img?cfg.img(k):'structures/'+k+'.svg?v='+V)+'"><b>'+e(m.name)+'</b><small>'+e(k+' · '+m.formula)+'</small>'+chemInfo(k)+btn('相关文献','data-rel="'+k+'"')+'</div>'}
 function draw(p=0){
- page=p;locked=false;document.querySelector("aside").classList.remove("open");document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i==tab))
+ page=p;document.querySelector("aside").classList.remove("open");document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i==tab))
  let terms=$('q').value.toLowerCase().trim().split(/\s+/),match=s=>terms.every(w=>s.toLowerCase().includes(w)),filters=[...document.querySelectorAll('[data-field]')]
  hits=rows.filter(r=>refine(r)&&(r.bucket||'待判')==$('scope').value&&(!selection||selection.includes(r.id))&&(tab!=1||(shared?F[r.id]:saved(r)))&&(!$('year').value||r.y==$('year').value)&&filters.every(s=>!s.value||(s.dataset.field=='exp'?Object.keys(r.exp||{}).includes(s.value):s.dataset.field=='mon'?r.refs.includes(s.value):[r[s.dataset.field]].flat().includes(s.value)))&&(!cfg.test||cfg.test(r))&&match([r.h,r.u,r.d,r.j,r.brief,r.m,r.f,r.id,r.topics,r.route,r.exp?.方法,r.samples?.map(v=>v.label),F[r.id]?.publicComment,...r.refs.map(k=>k+' '+M[k].name+' '+M[k].en+' '+M[k].cas)].join(' ')))
  document.querySelector('.grid').style.display=tab>=2?'none':'';for(let k of ['csv','ris','year','filter'])$(k).hidden=tab>=2
@@ -36,15 +36,15 @@ function draw(p=0){
  $('list').innerHTML=hits.slice(p*20,p*20+20).map((r,i)=>'<article tabindex="0" data-i="'+(p*20+i)+'">'+paper(r,p*20+i)+'</article>').join('')||'<p style="padding:16px">'+(tab===1&&!shared&&!rows.some(saved)?'还没有收藏。点击论文旁的星标，在这里查看。':'暂无匹配文献')+'</p>'
  $('pages').innerHTML=hits.length?btn('上一页',p?'':'disabled')+' '+(p+1)+' / '+Math.ceil(hits.length/20)+btn('下一页',(p+1)*20<hits.length?'':'disabled'):''
  $('pages').onclick=a=>{if(a.target.tagName=='BUTTON'){draw(page+(a.target.innerText=='下一页'?1:-1));scrollTo(0,0)}}
- document.querySelectorAll('article').forEach(a=>{let i=+a.dataset.i;a.onmouseenter=()=>{if(!locked&&matchMedia('(hover:hover)').matches)show(i)};a.onclick=ev=>{if(ev.target.closest(".saveStar"))return;if(ev.target.classList.contains("pick"))return;if(ev.target.dataset.private!=null){let id=hits[i].id;change('note',{id,v:{fav:!st.notes[id]?.fav}});return}locked=true;show(i);$('detail').classList.add('open')};a.onkeydown=b=>{if(b.key=='Enter'&&b.target===a)a.click()}})
+ document.querySelectorAll('article').forEach(a=>{let i=+a.dataset.i;a.onmouseenter=()=>{if(current!==hits[i]&&!$('detail').classList.contains('full')&&matchMedia('(hover:hover)').matches)show(i)};a.onclick=ev=>{if(ev.target.closest(".saveStar"))return;if(ev.target.classList.contains("pick"))return;if(ev.target.dataset.private!=null){let id=hits[i].id;change('note',{id,v:{fav:!st.notes[id]?.fav}});return}if(current!==hits[i])show(i);$('detail').classList.add('open')};a.onkeydown=b=>{if(b.key=='Enter'&&b.target===a)a.click()}})
  if(hits.length)show(p*20)
 }
-window.addEventListener('resize',()=>{if(innerWidth<900&&$('detail').classList.contains('open')){$('detail').classList.remove('open','full');locked=false}})
+window.addEventListener('resize',()=>{if(innerWidth<900&&$('detail').classList.contains('open')){$('detail').classList.remove('open','full')}})
 function show(i){
  let r=current=hits[i],f=F[r.id];document.querySelectorAll('article').forEach(a=>a.classList.toggle('sel',+a.dataset.i===i))
- $('detail').innerHTML=btn('关闭','class="close" id="hide"')+'<h3>'+e(r.m||r.brief||r.h)+'</h3>'+(locked?btn('解除锁定','id="unlock"'):'')+(f?'<p class="blue">★ 重点文献 '+e(f.publicComment)+'</p>':'')+details(r)+(cfg.panel?.(r)||'')
+ $('detail').innerHTML=btn('关闭','class="close" id="hide"')+'<h3>'+e(r.m||r.brief||r.h)+'</h3>'+(f?'<p class="blue">★ 重点文献 '+e(f.publicComment)+'</p>':'')+details(r)+(cfg.panel?.(r)||'')
  wire(r)
- $('detail').scrollTop=0;$('hide').onclick=()=>{$('detail').classList.remove('open','full');locked=false};if($('unlock'))$('unlock').onclick=()=>{locked=false;show(i)};cfg.bind?.(r)
+ $('detail').scrollTop=0;$('hide').onclick=()=>{$('detail').classList.remove('open','full')};cfg.bind?.(r)
 }
 function modal(s){$('box').innerHTML=btn('关闭','class="close" id="close"')+s;$('close').onclick=()=>$('box').close();$('box').showModal()}
 document.addEventListener('click',a=>{let {rel,img}=a.target.dataset;if(rel){if($('box').open)$('box').close();tab=0;$('detail').classList.remove('open','full');$('reset').click();document.querySelector('[data-field=mon]').value=rel;draw();scrollTo(0,0)}
@@ -149,7 +149,7 @@ function details(r){
 }
 function wire(r){
  let panel=$('detail')
- $('full').onclick=()=>{$('full').textContent=panel.classList.toggle('full')?'还原':'全屏';locked=true}
+ $('full').onclick=()=>{$('full').textContent=panel.classList.toggle('full')?'还原':'全屏'}
  function scheme(){
  let s=r.samples?.[+$('sample')?.value||0],ks=s?.keys||r.refs
  $('scheme').innerHTML=(s?'<div class="line">'+e(s.role+' · '+(s.label||s.family))+'</div>':'<p class="warn">'+(ks.length?'组分待核，未确认配对':'暂无结构')+'</p>')+'<div class="scheme '+(!s||s.reagent?"unverified":"")+'">'+ks.map(k=>'<div title="'+e(M[k].en+' · CAS '+M[k].cas+' · '+M[k].formula)+'"><img tabindex="0" role="button" data-img="'+k+'" src="'+(cfg.img?cfg.img(k):'structures/'+k+'.svg')+'" alt="'+e(M[k].name)+'"><b>'+e(k)+'</b><small>'+e(M[k].name)+'</small><small>'+e(k===s?.reagent?'后修饰试剂':M[k].n?M[k].n+' 个磺酸基':M[k].kind+'类')+'</small></div>').join('')+'</div>'
