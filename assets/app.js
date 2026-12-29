@@ -8,7 +8,7 @@ async function start(){
 function opts(k,name,values){return '<option value="">'+name+'</option>'+values.map(x=>'<option value="'+e(x)+'">'+e(k=='mon'?M[x].name:x)+'</option>').join('')}
 let selection=null,focusPair=[]
 document.querySelector('.bar').prepend(Object.assign(document.createElement('select'),{id:'scope'}))
-document.querySelector('nav').innerHTML=['文献库','★ 重点收藏','单体库','材料库','组合矩阵'].map(x=>btn(x,'')).join('')
+document.querySelector('nav').innerHTML=['文献库','★ 我的收藏','单体库','材料库','组合矩阵'].map(x=>btn(x,'')).join('')
 function setup(){
  let scope=cfg.load&&!cfg.offline?['核心合成','应用研究','待判','争议','排除']:['核心合成','应用研究']
  let vals=k=>[...new Set(rows.flatMap(r=>r[k]||[]).filter(Boolean))].sort()
@@ -19,24 +19,24 @@ function setup(){
  $('more').oninput=$('year').onchange=$('q').oninput=()=>draw()
  $('filter').onclick=()=>document.body.classList.toggle('filters')
  $('reset').onclick=()=>{quick.clear();selection=null;focusPair=[];$('q').value='';setup();draw()}
- document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{tab=i;$('reset').click()})
+ document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{tab=i;shared=false;$('reset').click()})
 }
 function tile(k){let m=M[k];return '<div class="tile"><img loading="lazy" data-img="'+k+'" alt="'+e(m.name)+'" src="'+(cfg.img?cfg.img(k):'structures/'+k+'.svg?v='+V)+'"><b>'+e(m.name)+'</b><small>'+e(k+' · '+m.formula)+'</small>'+chemInfo(k)+btn('相关文献','data-rel="'+k+'"')+'</div>'}
 function draw(p=0){
  page=p;locked=false;document.querySelector("aside").classList.remove("open");document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i==tab))
  let terms=$('q').value.toLowerCase().trim().split(/\s+/),match=s=>terms.every(w=>s.toLowerCase().includes(w)),filters=[...document.querySelectorAll('[data-field]')]
- hits=rows.filter(r=>refine(r)&&(r.bucket||'待判')==$('scope').value&&(!selection||selection.includes(r.id))&&(tab!=1||F[r.id])&&(!$('year').value||r.y==$('year').value)&&filters.every(s=>!s.value||(s.dataset.field=='exp'?Object.keys(r.exp||{}).includes(s.value):s.dataset.field=='mon'?r.refs.includes(s.value):[r[s.dataset.field]].flat().includes(s.value)))&&(!cfg.test||cfg.test(r))&&match([r.h,r.u,r.d,r.j,r.brief,r.m,r.f,r.id,r.topics,r.route,r.exp?.方法,r.samples?.map(v=>v.label),F[r.id]?.publicComment,...r.refs.map(k=>k+' '+M[k].name+' '+M[k].en+' '+M[k].cas)].join(' ')))
+ hits=rows.filter(r=>refine(r)&&(r.bucket||'待判')==$('scope').value&&(!selection||selection.includes(r.id))&&(tab!=1||(shared?F[r.id]:saved(r)))&&(!$('year').value||r.y==$('year').value)&&filters.every(s=>!s.value||(s.dataset.field=='exp'?Object.keys(r.exp||{}).includes(s.value):s.dataset.field=='mon'?r.refs.includes(s.value):[r[s.dataset.field]].flat().includes(s.value)))&&(!cfg.test||cfg.test(r))&&match([r.h,r.u,r.d,r.j,r.brief,r.m,r.f,r.id,r.topics,r.route,r.exp?.方法,r.samples?.map(v=>v.label),F[r.id]?.publicComment,...r.refs.map(k=>k+' '+M[k].name+' '+M[k].en+' '+M[k].cas)].join(' ')))
  document.querySelector('.grid').style.display=tab>=2?'none':'';for(let k of ['csv','ris','year','filter'])$(k).hidden=tab>=2
- hits.sort((a,b)=>rank(a)-rank(b));toolbar();$('detail').classList.remove('full');$('gallery').innerHTML='';$('detail').innerHTML=''
+ hits.sort((a,b)=>rank(a)-rank(b));p=page=Math.min(p,Math.max(0,Math.ceil(hits.length/20)-1));toolbar();starBar();$('detail').classList.remove('full');$('gallery').innerHTML='';$('detail').innerHTML=''
  
  $('scope').hidden=tab>=2
  $('gallery').style.display=tab===2?'grid':'block'
  if(tab>=2)return explore(match)
  $('count').textContent=hits.length+' 篇'
- $('list').innerHTML=hits.slice(p*20,p*20+20).map((r,i)=>'<article tabindex="0" data-i="'+(p*20+i)+'">'+paper(r,p*20+i)+'</article>').join('')||'<p>暂无匹配文献</p>'
+ $('list').innerHTML=hits.slice(p*20,p*20+20).map((r,i)=>'<article tabindex="0" data-i="'+(p*20+i)+'">'+paper(r,p*20+i)+'</article>').join('')||'<p style="padding:16px">'+(tab===1&&!shared&&!rows.some(saved)?'还没有收藏。点击论文旁的星标，在这里查看。':'暂无匹配文献')+'</p>'
  $('pages').innerHTML=hits.length?btn('上一页',p?'':'disabled')+' '+(p+1)+' / '+Math.ceil(hits.length/20)+btn('下一页',(p+1)*20<hits.length?'':'disabled'):''
  $('pages').onclick=a=>{if(a.target.tagName=='BUTTON'){draw(page+(a.target.innerText=='下一页'?1:-1));scrollTo(0,0)}}
- document.querySelectorAll('article').forEach(a=>{let i=+a.dataset.i;a.onmouseenter=()=>{if(!locked&&matchMedia('(hover:hover)').matches)show(i)};a.onclick=ev=>{if(ev.target.classList.contains("pick"))return;if(ev.target.dataset.private!=null){let id=hits[i].id;change('note',{id,v:{fav:!st.notes[id]?.fav}});return}locked=true;show(i);$('detail').classList.add('open')};a.onkeydown=b=>{if(b.key=='Enter')a.click()}})
+ document.querySelectorAll('article').forEach(a=>{let i=+a.dataset.i;a.onmouseenter=()=>{if(!locked&&matchMedia('(hover:hover)').matches)show(i)};a.onclick=ev=>{if(ev.target.closest(".saveStar"))return;if(ev.target.classList.contains("pick"))return;if(ev.target.dataset.private!=null){let id=hits[i].id;change('note',{id,v:{fav:!st.notes[id]?.fav}});return}locked=true;show(i);$('detail').classList.add('open')};a.onkeydown=b=>{if(b.key=='Enter'&&b.target===a)a.click()}})
  if(hits.length)show(p*20)
 }
 window.addEventListener('resize',()=>{if(innerWidth<900&&$('detail').classList.contains('open')){$('detail').classList.remove('open','full');locked=false}})
@@ -96,7 +96,7 @@ const adminMode=cfg.load&&!cfg.offline, selected=new Set,quick=new Set,nav=docum
 function icon(path){return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>'}
 head.querySelector('strong').innerHTML=icon('M12 2 3 7v10l9 5 9-5V7L12 2Zm0 4-5 3v6l5 3 5-3M17 9l5-6')+'SulfoCOF'
 let paths=['M4 3h16v18H4zM8 3v18M11 8h6M11 12h5','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z','M12 2 3 7v10l9 5 9-5V7zM7 9v6l5 3M17 9l-5-3','M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5','M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18']
-let labels=['文献库','重点收藏','单体库','材料库','组合矩阵']
+let labels=['文献库','我的收藏','单体库','材料库','组合矩阵']
 ;[...nav.children].forEach((b,i)=>{b.innerHTML=icon(paths[i])+'<span>'+labels[i]+'</span>';b.title=labels[i]})
 head.insertAdjacentHTML('afterbegin','<button id="fold" aria-label="折叠侧栏">'+icon('M3 5h18M3 12h18M3 19h18')+'</button>')
 head.insertAdjacentHTML('beforeend','<small>磺酸共价有机框架文献数据库</small>')
@@ -129,7 +129,7 @@ function refine(r){
  let n=molKeys.get(r).map(k=>+M[k].n)
  return (!(quick.has(1)||quick.has(2))||n.some(x=>x<=2&&quick.has(x)))&&(!quick.has(3)||r.state==='已核实')&&(!quick.has(4)||r.exp?.投料)&&(!quick.has(5)||low(r)<=3)&&(!quick.has(6)||/直接合成/.test(r.route))&&(!quick.has(7)||/合成后|接枝/.test(r.route)||r.samples?.some(s=>s.reagent))
 }
-function rank(r){return [-Number(r.y),Number(r.y),low(r),-Object.keys(r.exp||{}).length,-Number(!!F[r.id]),-Number(r.jp||0)][$('order').selectedIndex]}
+function rank(r){return [-Number(r.y),Number(r.y),low(r),-Object.keys(r.exp||{}).length,-Number(saved(r)),-Number(r.jp||0)][$('order').selectedIndex]}
 function toolbar(){
  $('heading').textContent=labels[tab];$('csv').hidden=$('ris').hidden=true
  for(let k of ['quick','order','density','tableView','compare'])$(k).hidden=tab>1
@@ -138,14 +138,14 @@ function toolbar(){
  document.querySelectorAll('select').forEach(s=>{if(!s.hasAttribute('aria-label'))s.setAttribute('aria-label',s.options[0]?.text||'筛选')})
 }
 function paper(r,i){
- return '<input class="pick" aria-label="加入对比" type="checkbox" data-pick="'+i+'" '+(selected.has(r)?'checked':'')+'><div class="line"><b>'+e(r.y)+'</b> '+e(r.j)+' · '+e(r.u.split(';')[0])+' '+e(cfg.meta?.(r)||'')+'</div><h3>'+(adminMode?btn(st.notes[r.id]?.fav?'★':'☆','data-private="'+i+'"'):(F[r.id]?'★ ':''))+e(r.brief||r.h)+'</h3><div class="english">'+e(r.h)+'</div><div class="tags"><span class="'+(r.state==='已核实'?'ok':'pending')+'">'+e(r.state)+'</span>'+e([r.m,...molKeys.get(r),r.route].filter(Boolean).join('  ·  '))+'</div><small class="doi">'+e(r.d)+'</small>'
+ return '<input class="pick" aria-label="加入对比" type="checkbox" data-pick="'+i+'" '+(selected.has(r)?'checked':'')+'><div class="line"><b>'+e(r.y)+'</b> '+e(r.j)+' · '+e(r.u.split(';')[0])+' '+e(cfg.meta?.(r)||'')+'</div><h3>'+(adminMode?btn(st.notes[r.id]?.fav?'★':'☆','data-private="'+i+'"'):starButton(r,false))+(F[r.id]?'<small class="publicTag">公开重点</small> ':'')+e(r.brief||r.h)+'</h3><div class="english">'+e(r.h)+'</div><div class="tags"><span class="'+(r.state==='已核实'?'ok':'pending')+'">'+e(r.state)+'</span>'+e([r.m,...molKeys.get(r),r.route].filter(Boolean).join('  ·  '))+'</div><small class="doi">'+e(r.d)+'</small>'
 }
 $('list').addEventListener('change',ev=>{let t=ev.target,r=hits[+t.dataset.pick];if(!r)return;if(t.checked&&selected.size>=5){t.checked=false;return alert('最多对比 5 篇')}t.checked?selected.add(r):selected.delete(r);$('compare').textContent='对比 '+selected.size})
 function details(r){
  let arr=r.samples||[],data=Object.entries(r.exp||{}),perf=/BET|孔径|产率|IEC|性能|结构|拓扑|堆积|结晶|稳定|维度|连接键|磺酸基含量/
  let source='<p>'+e(r.e)+'</p><a href="https://doi.org/'+e(r.d)+'" target="_blank" rel="noopener">'+e(r.d)+' ↗</a>'
  let entries=a=>a.length?'<dl>'+a.map(([k,v])=>'<dt>'+e(k)+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl>':'<p>尚未摘录该项数据</p>'
- return '<button id="full">全屏</button><div class="line">'+e(r.state)+' · '+e(r.y)+'</div>'+(arr.length>1?'<select id="sample" aria-label="选择样品">'+arr.map((x,i)=>'<option value="'+i+'">'+e(x.role+' · '+(x.label||x.family))+'</option>').join('')+'</select>':'')+'<div id="scheme"></div><div class="tabs">'+['材料概览','实验合成','性能表征'].map((n,i)=>btn(n,'data-pane="'+i+'"')).join('')+'</div><div class="pane">'+entries([['研究内容',r.brief],['引入方式',r.route],['起始形态',r.startForm],['材料形态',r.endForm],['研究方向',r.topics?.join('、')],['说明',r.info||r.reason]].filter(x=>x[1]))+'<details><summary>完整题录</summary>'+e(r.h)+'<p>'+e(r.u)+'</p></details></div><div class="pane" hidden>'+entries(data.filter(x=>!perf.test(x[0])))+(r.exp?.投料?btn('复制论文配方','id="copyMix" '+(/警告|不符/.test(r.exp.投料)?'disabled':'')):'')+'</div><div class="pane" hidden>'+entries(data.filter(x=>perf.test(x[0])))+'</div>'+source
+ return (adminMode?'':starButton(r,true))+'<button id="full">全屏</button><div class="line">'+e(r.state)+' · '+e(r.y)+'</div>'+(arr.length>1?'<select id="sample" aria-label="选择样品">'+arr.map((x,i)=>'<option value="'+i+'">'+e(x.role+' · '+(x.label||x.family))+'</option>').join('')+'</select>':'')+'<div id="scheme"></div><div class="tabs">'+['材料概览','实验合成','性能表征'].map((n,i)=>btn(n,'data-pane="'+i+'"')).join('')+'</div><div class="pane">'+entries([['研究内容',r.brief],['引入方式',r.route],['起始形态',r.startForm],['材料形态',r.endForm],['研究方向',r.topics?.join('、')],['说明',r.info||r.reason]].filter(x=>x[1]))+'<details><summary>完整题录</summary>'+e(r.h)+'<p>'+e(r.u)+'</p></details></div><div class="pane" hidden>'+entries(data.filter(x=>!perf.test(x[0])))+(r.exp?.投料?btn('复制论文配方','id="copyMix" '+(/警告|不符/.test(r.exp.投料)?'disabled':'')):'')+'</div><div class="pane" hidden>'+entries(data.filter(x=>perf.test(x[0])))+'</div>'+source
 }
 function wire(r){
  let panel=$('detail')
@@ -197,5 +197,48 @@ $('resize').onpointerdown=a=>{$('resize').setPointerCapture(a.pointerId)}
 $('resize').onpointermove=a=>{if($('resize').hasPointerCapture(a.pointerId))split((a.clientX-grid.getBoundingClientRect().left)*100/grid.clientWidth)}
 $('resize').onkeydown=a=>{if(['ArrowLeft','ArrowRight'].includes(a.key))split(widthPct+(a.key==='ArrowLeft'?-3:3))}
 
+let shared=false
+const starKey='sulfo-cof-974156:stars:v1'
+function readStars(){
+ let ids=JSON.parse(localStorage.getItem(starKey)||'[]')
+ if(!Array.isArray(ids))throw Error()
+ return new Set(ids)
+}
+let stars=new Set()
+try{stars=readStars()}catch{}
+function saved(r){return adminMode?!!st.notes[r.id]?.fav:stars.has(r.id)}
+function starButton(r,long){
+ let on=saved(r),title=on?'取消收藏':'加入我的收藏'
+ return '<button type="button" class="saveStar" data-id="'+e(r.id)+'" aria-pressed="'+on+'" aria-label="'+title+'" title="'+title+'">'+icon(paths[1])+(long?(on?'已收藏':'收藏'):'')+'</button>'
+}
+$('quick').before(Object.assign(document.createElement('div'),{id:'starBar'}))
+function starBar(){
+ let bar=$('starBar');bar.hidden=tab!==1
+ if(tab!==1)return
+ bar.innerHTML=btn('我的收藏 '+rows.filter(saved).length,'aria-pressed="'+!shared+'"')+btn('公开重点 '+Object.keys(F).length,'aria-pressed="'+shared+'"')+'<small>'+(shared?'公开推荐的文献，所有人可见。':adminMode?'私人收藏仅保存在本机。':'仅保存在当前浏览器，清除网站数据会丢失。')+'</small>'
+ ;[...bar.querySelectorAll('button')].forEach((b,i)=>b.onclick=()=>{shared=!!i;$('reset').click()})
+}
+function updateStars(){
+ if(tab===1&&!shared){draw(page);return}
+ document.querySelectorAll('.saveStar').forEach(b=>{
+ let on=stars.has(b.dataset.id),title=on?'取消收藏':'加入我的收藏'
+ b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',title);b.title=title
+ if(b.closest('aside'))b.lastChild.textContent=on?'已收藏':'收藏'
+ })
+ starBar()
+}
+document.addEventListener('click',ev=>{
+ let b=ev.target.closest('.saveStar');if(!b)return
+ let id=b.dataset.id
+ try{
+  let next=readStars()
+  if(b.getAttribute('aria-pressed')==='true')next.delete(id);else next.add(id)
+  localStorage.setItem(starKey,JSON.stringify([...next]))
+  stars=next
+ }catch{alert('当前浏览器无法保存收藏，请允许网站存储后重试。');return}
+ updateStars()
+})
+window.addEventListener('storage',ev=>{if(!adminMode&&rows&&(ev.key===starKey||ev.key===null)){try{stars=readStars();updateStars()}catch{}}})
 start().catch(err=>$('count').textContent='加载失败，请刷新。'+err.message)
+
 
