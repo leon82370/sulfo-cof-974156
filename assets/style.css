@@ -14,3 +14,5 @@ section{background:transparent;padding:0;border:0}section .bar{position:relative
 @media(max-width:900px){body:has(aside.open){overflow:hidden}#detail.open{inset:0;height:100dvh;margin:0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}#quick{scrollbar-width:thin}}
 
 .saveStar{display:inline-flex;align-items:center;justify-content:center;gap:5px;vertical-align:middle;color:#536986;border:0;background:transparent;min-height:40px;min-width:40px;padding:4px;margin:-4px 3px -4px -7px}.saveStar[aria-pressed=true]{color:#955800;background:transparent}.saveStar[aria-pressed=true] svg{fill:#ffc44c}.saveStar:hover{background:#fff4d9}.publicTag{font-size:12px;color:#205ac9}#starBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}#starBar small{color:#526784}@media(max-width:900px){.saveStar{min-width:44px;min-height:44px}}
+
+.pane dd{white-space:pre-line;overflow-wrap:anywhere}
